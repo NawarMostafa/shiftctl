@@ -1,0 +1,17 @@
+owner: team-broken
+policies:
+  - hostname: one.streamco.example
+    weights: {alpha: 60, bravo: 30}
+  - hostname: img.streamco.example
+    weights: {alpha: 50, delta: 50}
+  - hostname: img.streamco.example
+    weights: {alpha: 100}
+  - hostname: Bad_Host..streamco.example
+    weights: {alpha: 100}
+  - hostname: dl.streamco.example
+    weights: {alpha: 0, bravo: 0}
+  - hostname: cdn.streamco.example
+    weights: {alpha: 110, bravo: -10}
+    max_step: 0
+  - hostname: tv.streamco.example
+    weights: {alpha: 50.5, bravo: 49.5}

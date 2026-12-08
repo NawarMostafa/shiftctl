@@ -1,0 +1,10 @@
+owner: team-web
+policies:
+  - hostname: web.streamco.example
+    weights: {alpha: 50, bravo: 50}    # charlie is being drained. A missing CDN means weight 0.
+    max_step: 10
+  - hostname: status.streamco.example
+    weights: {alpha: 0, bravo: 100}
+    max_step: 50
+  - hostname: search.streamco.example
+    weights: {alpha: 70, bravo: 30}

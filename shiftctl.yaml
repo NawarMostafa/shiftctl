@@ -1,0 +1,13 @@
+api:
+  base_url: http://127.0.0.1:8080
+  token_env: SHIFTCTL_TOKEN      # name of the environment variable that holds the API token
+  timeout_seconds: 5             # per request
+cdns: [alpha, bravo, charlie]    # CDNs the tool may route traffic to
+defaults:
+  max_step: 25                   # largest change to any CDN weight in one step, in percentage points
+health:
+  max_error_ratio: 0.02          # a CDN fails the health gate above 2% 5xx responses
+  min_requests: 500              # below this many requests, the sample is too small to judge
+  soak_seconds: 3                # wait after each step before reading health (production uses at least 2x TTL)
+apply:
+  concurrency: 4                 # hostnames changed in parallel

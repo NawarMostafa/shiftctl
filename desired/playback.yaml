@@ -1,0 +1,7 @@
+owner: team-playback
+policies:
+  - hostname: api.streamco.example
+    weights: {alpha: 50, bravo: 50}
+  - hostname: video.streamco.example
+    weights: {alpha: 20, bravo: 80}
+    max_step: 30

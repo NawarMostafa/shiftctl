@@ -1,0 +1,3 @@
+policies:
+  - hostname: radio.streamco.example
+    weights: {alpha: 100}
