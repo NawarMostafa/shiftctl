@@ -1,0 +1,164 @@
+# shiftctl: safe multi-CDN traffic shifting
+
+Each public hostname of the streaming platform resolves through weighted DNS records that split traffic across CDNs (`alpha`, `bravo`, `charlie`). A weight change reaches viewers within one DNS TTL (about 60 seconds), so a bad change during a live event can move millions of viewers onto a broken path in about a minute. `shiftctl` plans weight changes from desired-state files kept in Git, then applies them in small steps. After each step it checks the receiving CDNs' health, rolls back if they fail, and never overwrites a change made by someone else.
+
+> This README is a living document. Each build phase updates its own section when it finishes.
+
+## Status
+
+| Phase | Scope | State |
+|---|---|---|
+| 0 | Bootstrap: repository, `.gitignore`, `NOTES.md`, this README | Done |
+| 1 | CLI skeleton: `plan` / `apply` subcommands and exit codes | Not started |
+| 2 | Config loader and strict validation | Not started |
+| 3 | Resilient API client | Not started |
+| 4 | Deterministic planner | Not started |
+| 5 | Apply engine, health gate, observability | Not started |
+| 6 | Finalize README and verify every scenario | Not started |
+| 7 | Optional extras | Not started |
+
+## Quick start
+
+_To be filled in Phase 1 and finished in Phase 6._
+
+## Usage & exit codes
+
+_Commands to be filled in Phase 1._
+
+| Code | Meaning |
+|---|---|
+| 0 | Every hostname succeeded, was unchanged, or was already applied. |
+| 1 | Input was invalid or a pre-check failed. The tool made no writes. |
+| 2 | The run finished, but at least one hostname rolled back or was skipped as a conflict. |
+| 3 | At least one hostname needs a person, for example after a failed rollback. |
+| 130 | A signal interrupted the run. |
+
+If more than one code applies, the highest is returned.
+
+## Build phases: what each must deliver (from BRIEF.md)
+
+### Phase 0: Bootstrap
+- Git repository with `.gitignore` (no virtual environments, caches, `plan.json` or `*.prom`).
+- Provided files committed untouched: `BRIEF.md`, `mock_traffic_api.py`, `shiftctl.yaml`, `desired/`, `testdata/`.
+- `NOTES.md` (AI mistake log) and this README.
+
+### Phase 1: CLI skeleton
+- `shiftctl plan --config shiftctl.yaml --desired ./desired --out plan.json`
+- `shiftctl apply --config shiftctl.yaml --plan plan.json [--dry-run] [--metrics-file <path>]`
+- stdout: the readable plan and final summary. stderr: structured JSON logs.
+- Exit codes 0 / 1 / 2 / 3 / 130; the highest applicable code wins.
+
+### Phase 2: Validation (BRIEF "Validation")
+- Report every problem in one run, each with its file and hostname. If any check fails, exit 1 and write no plan.
+- Rules:
+  - each file has a non-empty `owner`;
+  - each `hostname` is a valid lowercase DNS name and appears once across all files;
+  - `weights` use only CDNs from `cdns`, each weight is an integer from 0 to 100, and they sum to 100;
+  - `max_step`, if set, is an integer from 1 to 100 (otherwise `defaults.max_step` applies).
+- Expected errors for `testdata/desired-invalid/`:
+
+  | File | Hostname | Expected error |
+  |---|---|---|
+  | `bad.yaml` | `one.streamco.example` | weights sum to 90, not 100 |
+  | `bad.yaml` | `img.streamco.example` | unknown CDN `delta` |
+  | `bad.yaml` | `img.streamco.example` | duplicate hostname |
+  | `bad.yaml` | `Bad_Host..streamco.example` | invalid DNS name (uppercase, underscore, empty label) |
+  | `bad.yaml` | `dl.streamco.example` | weights sum to 0, not 100 |
+  | `bad.yaml` | `cdn.streamco.example` | `alpha` 110 and `bravo` -10 out of range; `max_step` 0 out of range |
+  | `bad.yaml` | `tv.streamco.example` | non-integer weights (50.5 / 49.5) |
+  | `no-owner.yaml` | - | missing `owner` |
+
+- "Each desired hostname exists in the live records" needs the API, so it is checked at plan time (Phase 4).
+
+### Phase 3: API client (BRIEF "Calling the API")
+- A timeout on every request (`api.timeout_seconds`).
+- `429`: wait for `Retry-After`, then retry.
+- `5xx` and timeouts: exponential backoff with jitter, at most 5 attempts and at most 8 s between them.
+- Other `4xx`: no retry. `401` is a fatal pre-check failure.
+- One rate limiter shared by all parallel workers, at 4 requests per second (the mock allows about 5).
+- Follow `next_cursor` until it is null (the server returns at most 2 records per page).
+- Token read only from the variable named in `token_env`; never logged, never a flag.
+
+### Phase 4: Planner (BRIEF "Planning")
+- Read every live record; a CDN missing from the desired weights means weight 0.
+- Report `unchanged` hostnames, and `unmanaged` live records (never changed).
+- Fewest steps: `ceil(largest change / max_step)`. Each step uses integer weights that sum to 100 and changes no CDN by more than `max_step`.
+- Record, for each hostname, the starting `version`, the starting weights, the steps and the target.
+- Protect `plan.json` with a checksum that `apply` verifies. Planning is deterministic.
+- Expected plan against the mock's seed data:
+
+  | Hostname | Live -> target | `max_step` | Steps |
+  |---|---|---|---|
+  | `api.streamco.example` | 100/0 -> 50/50 | 25 | 75/25, 50/50 |
+  | `video.streamco.example` | 80/20 -> 20/80 | 30 | 50/50, 20/80 |
+  | `web.streamco.example` | 60/30/10 -> 50/50/0 | 10 | 55/40/5, 50/50/0 |
+  | `status.streamco.example` | 100/0 -> 0/100 | 50 | 50/50, 0/100 |
+  | `search.streamco.example` | 70/30 -> 70/30 | 25 | unchanged |
+  | `legacy.streamco.example` | no policy | - | unmanaged |
+
+### Phase 5: Apply, health gate, observability (BRIEF "Applying", "Exit codes", "Observability")
+- For each hostname:
+  1. Read the record. If its `version` differs from the plan, skip it as a conflict, unless the live weights already equal the target (then report it as already applied).
+  2. Write each step with `If-Match` and a `change_id` that identifies the plan, the hostname and the step.
+  3. After each step, wait `soak_seconds`, then run the health gate.
+  4. If the gate fails, roll back to the starting weights.
+  5. On `412`, stop changing that hostname. Never overwrite a change you did not make.
+- Up to `apply.concurrency` hostnames in parallel, with the steps for one hostname strictly in order. One hostname's failure doesn't stop the others.
+- Ctrl-C / SIGTERM: start no new steps, stop within a few seconds, print the last known weights of each hostname, exit 130.
+- JSON logs for every write, health decision, retry and rollback, with hostname, step and `change_id`.
+- `--metrics-file`: Prometheus text format with API requests by method and status, retries by reason, step duration, and hostname results by outcome.
+- Expected scenario outcomes:
+
+  | Scenario | Expected result |
+  |---|---|
+  | `happy` | every hostname succeeds, exit 0 |
+  | `degraded` | `video` rolls back at 50/50 (bravo above 40 returns 8% 5xx), exit 2 |
+  | drift via `/_admin/drift` | that hostname is skipped as a conflict, exit 2 |
+  | `list-outage` | `plan` exits 1 and writes no plan file |
+  | `chaos` | ambiguous `504` writes are detected by re-reading; no false conflicts |
+  | `status` host | about 40 requests a minute, below `min_requests`: passes with a warning |
+
+### Phase 6: Finalize & verify
+- Run the full test suite and every mock scenario end to end; finish this README.
+
+### Phase 7: Optional extras
+- Resume a crashed `apply` without weakening conflict detection; GitHub Actions lint and test workflow; property-based tests for the step calculation.
+
+## Design & decisions
+
+Confirmed before implementation; each is expanded as its phase lands.
+
+- **Samples below `min_requests`:** pass with a warning log. The gate fails only when a CDN has weight above 0, at least `min_requests` requests, and an error ratio above `max_error_ratio`.
+- **Rollback:** one write straight back to the starting weights, not reverse steps. If the rollback fails after retries, the hostname is marked as needing a person and the run exits 3.
+- **Retries and rate limit:** at most 5 attempts, backoff capped at 8 s, and a shared limit of 4 requests per second.
+- **Test strategy:** the real `mock_traffic_api.py` for the key scenarios, plus lightweight in-process fakes and unit tests for deterministic edge cases.
+
+## Testing
+
+_To be filled as tests land (Phase 2 onwards)._
+
+## Observability
+
+_To be filled in Phase 5._
+
+## Before production
+
+_To be filled in Phase 6._
+
+## Left out
+
+_To be filled in Phase 6, plus anything cut to stay within the time budget._
+
+## Time spent
+
+| Phase | Time |
+|---|---|
+| 0 | ~5 min |
+
+## What the AI got wrong
+
+_To be filled in Phase 6 from `NOTES.md`._
+
+## Libraries used
+
+_To be filled in Phase 1._
