@@ -10,7 +10,7 @@ Each public hostname of the streaming platform resolves through weighted DNS rec
 |---|---|---|
 | 0 | Bootstrap: repository, `.gitignore`, `NOTES.md`, this README | Done |
 | 1 | CLI skeleton: `plan` / `apply` subcommands and exit codes | Done (commands are stubs until Phases 2-5) |
-| 2 | Config loader and strict validation | Not started |
+| 2 | Config loader and strict validation | Done |
 | 3 | Resilient API client | Not started |
 | 4 | Deterministic planner | Not started |
 | 5 | Apply engine, health gate, observability | Not started |
@@ -160,6 +160,12 @@ Confirmed before implementation; each is expanded as its phase lands.
 - **Rollback:** one write straight back to the starting weights, not reverse steps. If the rollback fails after retries, the hostname is marked as needing a person and the run exits 3.
 - **Retries and rate limit:** at most 5 attempts, backoff capped at 8 s, and a shared limit of 4 requests per second.
 - **Test strategy:** the real `mock_traffic_api.py` for the key scenarios, plus lightweight in-process fakes and unit tests for deterministic edge cases.
+- **Validation (Phase 2, `shiftctl/config.py`):** every problem is collected before exiting, so one run shows everything to fix. Each line names the file and hostname, and each issue carries a stable `code` that the tests assert on. Errors go to stderr, so stdout stays free for the plan. Beyond the brief's rules, validation is deliberately strict:
+  - duplicate YAML keys are rejected; PyYAML would otherwise silently keep the last one, so `{alpha: 50, alpha: 50}` would become `{alpha: 50}`;
+  - `true`/`false` and floats such as `50.0` are not accepted as integer weights (in Python a bool is an int);
+  - unknown keys are flagged, which catches typos like `max_steps`;
+  - `shiftctl.yaml` itself is validated (types and ranges), and `api.token_env` defaults to `SHIFTCTL_TOKEN` when omitted.
+- **Validated policies are normalized:** weights cover every configured CDN, with a missing CDN set to 0, and `max_step` has the default applied. The planner gets one consistent shape.
 
 ## Testing
 
@@ -168,6 +174,7 @@ Run everything with `.venv/bin/pytest`.
 | Test file | Covers |
 |---|---|
 | `tests/test_cli.py` | argument parsing for `plan` / `apply`, "highest exit code wins", usage errors exit 1 (never 2), no `--token` flag |
+| `tests/test_validation.py` | provided `shiftctl.yaml` and `desired/` load cleanly; `testdata/desired-invalid/` yields exactly the 11 expected issues in one run; hostname rules; bools/floats, duplicate hostnames across files, duplicate YAML keys, YAML syntax errors, empty or missing directory, unknown keys; invalid `shiftctl.yaml` reports every field; `plan` exits 1 and writes no file |
 
 ## Observability
 
@@ -187,6 +194,7 @@ _To be filled in Phase 6, plus anything cut to stay within the time budget._
 |---|---|
 | 0 | ~5 min |
 | 1 | ~20 min |
+| 2 | ~35 min |
 
 ## What the AI got wrong
 

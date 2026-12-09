@@ -24,6 +24,14 @@ Run from the project root with Python 3.11+. The README must work on a clean mac
 ## Coding Standards
 - **Python Version**: Python 3.11+ strictly.
 - **Type Hints**: All functions and methods MUST use type annotations for parameters and return types (e.g., `def compute_steps(current: dict[str, int], target: dict[str, int], max_step: int) -> list[dict[str, int]]:`).
+- **Code Comments (short hints only)**: Comments help a reader find their way; they don't explain the code. Keep every `.py` file (including tests) to this structure:
+  - A one-line module docstring saying what the file is for.
+  - Section markers to group longer files: `# --- <Section> ---`.
+  - A one-line docstring on every function and class (private helpers included).
+  - A short block comment above each logical block inside a function, so the steps read like an outline (e.g. `# Validate api section`, `# Check weights`, `# Reject duplicate hostnames`). One line each.
+  - Inline comments only for a non-obvious *why* (e.g. `# bool is an int in Python`), one line each.
+  - Tests: a descriptive test name replaces the docstring; add block comments (e.g. `# Arrange: two files with the same hostname`, `# Expect one duplicate issue`) in tests longer than a few lines.
+  - Don't restate what the code does, write multi-paragraph docstrings, or quote the brief. A temporary stub may carry a one-line note such as `# Phase 4`.
 - **Error Handling**: Never use bare `except:` blocks. Catch explicit exceptions and handle HTTP (`Hypertext Transfer Protocol`) status codes accurately:
   - `429`: wait `Retry-After`, then retry (counts toward the retry cap).
   - `5xx` (`500`/`502`/`503`/`504`) and timeouts: exponential backoff + jitter, capped at 5 attempts with a maximum 8 s delay (confirmed).
@@ -151,10 +159,10 @@ One-paragraph summary (from BRIEF "Why this problem matters").
   - [x] Create starter `shiftctl/cli.py` with `plan` and `apply` subcommands, flags (`--config`, `--desired`, `--out`, `--plan`, `--dry-run`, `--metrics-file`), and exit-code wiring
   - [x] Update README: Phase 1 status, Quick start, Usage & exit codes
 
-- [ ] **Phase 2: Config Loader & Strict Validator (`feat/config-validation`, ~30 min)**
-  - [ ] Implement `shiftctl/config.py` to load `shiftctl.yaml` and `desired/*.yaml` and report all errors (file + hostname) without writing a plan on failure (reject bools/floats as weights; hostname must be valid lowercase DNS and unique across files)
-  - [ ] Add unit tests in `tests/test_validation.py` covering `desired/` and `testdata/desired-invalid/` (`bad.yaml`, `no-owner.yaml`), asserting every expected error is reported in one run
-  - [ ] Update README: Phase 2 status, validation behaviour, Testing section
+- [x] **Phase 2: Config Loader & Strict Validator (`feat/config-validation`, ~30 min)**
+  - [x] Implement `shiftctl/config.py` to load `shiftctl.yaml` and `desired/*.yaml` and report all errors (file + hostname) without writing a plan on failure (reject bools/floats as weights; hostname must be valid lowercase DNS and unique across files)
+  - [x] Add unit tests in `tests/test_validation.py` covering `desired/` and `testdata/desired-invalid/` (`bad.yaml`, `no-owner.yaml`), asserting every expected error is reported in one run
+  - [x] Update README: Phase 2 status, validation behaviour, Testing section
 
 - [ ] **Phase 3: Resilient API Client (`feat/api-client`, ~35 min)**
   - [ ] Implement `shiftctl/client.py` with env-var token lookup, per-request timeout, shared thread-safe rate limiter, `429` `Retry-After`, exponential backoff + jitter on `5xx`/timeouts with a documented cap, interruptible sleeps, cursor pagination, and `GET`/`PUT`/`health` methods
