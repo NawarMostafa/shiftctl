@@ -1,15 +1,20 @@
-"""CLI skeleton: argument parsing and exit-code wiring."""
+"""Tests for CLI argument parsing and exit-code wiring."""
 
 import pytest
 
 from shiftctl import cli
 from shiftctl.exit_codes import ExitCode, highest
 
+# --- Exit codes ---
+
 
 def test_highest_exit_code_wins() -> None:
     assert highest([ExitCode.OK, ExitCode.PARTIAL, ExitCode.NEEDS_PERSON]) == ExitCode.NEEDS_PERSON
     assert highest([ExitCode.PARTIAL, ExitCode.INTERRUPTED]) == ExitCode.INTERRUPTED
     assert highest([]) == ExitCode.OK
+
+
+# --- Argument parsing ---
 
 
 def test_plan_requires_config_desired_and_out() -> None:
@@ -39,15 +44,15 @@ def test_apply_dry_run_and_metrics_file() -> None:
 @pytest.mark.parametrize(
     "argv",
     [
-        [],
-        ["plan", "--config", "c.yaml"],
-        ["apply", "--plan", "p.json"],
-        ["bogus"],
-        ["apply", "--config", "c.yaml", "--plan", "p.json", "--token", "secret"],
+        [],  # no subcommand
+        ["plan", "--config", "c.yaml"],  # missing --desired / --out
+        ["apply", "--plan", "p.json"],  # missing --config
+        ["bogus"],  # unknown subcommand
+        ["apply", "--config", "c.yaml", "--plan", "p.json", "--token", "secret"],  # token flag must not exist
     ],
 )
 def test_usage_errors_exit_invalid_not_two(argv: list[str]) -> None:
-    # argparse would exit 2, which means "partial" for shiftctl; we must return 1 instead.
+    # argparse's 2 would mean "partial run"
     assert cli.main(argv) == ExitCode.INVALID
 
 
