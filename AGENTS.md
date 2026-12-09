@@ -14,12 +14,12 @@
 
 ## Developer Commands
 Run from the project root with Python 3.11+. The README must work on a clean machine, so document a full setup:
-- **Setup**: `python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'` (runtime deps: `PyYAML` only; HTTP via stdlib `urllib`; dev deps: `pytest`). `pyproject.toml` declares a `shiftctl` console script; `shiftctl/__main__.py` enables `python3 -m shiftctl`.
-- **Start Mock API (`happy`)**: `SHIFTCTL_TOKEN=dev-token python3 mock_traffic_api.py --scenario happy --port 8080`
-- **Plan**: `SHIFTCTL_TOKEN=dev-token PYTHONPATH=. python3 -m shiftctl plan --config shiftctl.yaml --desired ./desired --out plan.json`
-- **Dry-Run Apply**: `SHIFTCTL_TOKEN=dev-token PYTHONPATH=. python3 -m shiftctl apply --config shiftctl.yaml --plan plan.json --dry-run`
-- **Apply with Metrics**: `SHIFTCTL_TOKEN=dev-token PYTHONPATH=. python3 -m shiftctl apply --config shiftctl.yaml --plan plan.json --metrics-file metrics.prom`
-- **Run All Tests**: `pytest`
+- **Setup** (decision confirmed: use the project-local `.venv`; never install into the global/Homebrew Python): `python3.11+ -m venv .venv && .venv/bin/pip install -e '.[dev]'` (runtime deps: `PyYAML` only; HTTP via stdlib `urllib`; dev deps: `pytest`). On this machine the system `python3` is 3.9, so the venv is built from `/opt/homebrew/bin/python3.15`. `pyproject.toml` declares a `shiftctl` console script; `shiftctl/__main__.py` enables `python -m shiftctl`.
+- **Start Mock API (`happy`)**: `python3 mock_traffic_api.py --scenario happy --port 8080` (stdlib only; no venv needed; it accepts only the token `dev-token`)
+- **Plan**: `SHIFTCTL_TOKEN=dev-token .venv/bin/shiftctl plan --config shiftctl.yaml --desired ./desired --out plan.json`
+- **Dry-Run Apply**: `SHIFTCTL_TOKEN=dev-token .venv/bin/shiftctl apply --config shiftctl.yaml --plan plan.json --dry-run`
+- **Apply with Metrics**: `SHIFTCTL_TOKEN=dev-token .venv/bin/shiftctl apply --config shiftctl.yaml --plan plan.json --metrics-file metrics.prom`
+- **Run All Tests**: `.venv/bin/pytest`
 
 ## Coding Standards
 - **Python Version**: Python 3.11+ strictly.
@@ -146,10 +146,10 @@ One-paragraph summary (from BRIEF "Why this problem matters").
   - [x] Create empty `NOTES.md` (AI mistake log)
   - [x] Create `README.md` skeleton following `## README.md Structure` (all phase requirements filled in; later sections as placeholders)
 
-- [ ] **Phase 1: Workspace Skeleton & CLI Entrypoints (`feat/cli-skeleton`, ~20 min)**
-  - [ ] Create `pyproject.toml` (deps, `[dev]` extra, `shiftctl` console script, pytest config), `shiftctl/__init__.py`, and `shiftctl/__main__.py`
-  - [ ] Create starter `shiftctl/cli.py` with `plan` and `apply` subcommands, flags (`--config`, `--desired`, `--out`, `--plan`, `--dry-run`, `--metrics-file`), and exit-code wiring
-  - [ ] Update README: Phase 1 status, Quick start, Usage & exit codes
+- [x] **Phase 1: Workspace Skeleton & CLI Entrypoints (`feat/cli-skeleton`, ~20 min)**
+  - [x] Create `pyproject.toml` (deps, `[dev]` extra, `shiftctl` console script, pytest config), `shiftctl/__init__.py`, and `shiftctl/__main__.py`
+  - [x] Create starter `shiftctl/cli.py` with `plan` and `apply` subcommands, flags (`--config`, `--desired`, `--out`, `--plan`, `--dry-run`, `--metrics-file`), and exit-code wiring
+  - [x] Update README: Phase 1 status, Quick start, Usage & exit codes
 
 - [ ] **Phase 2: Config Loader & Strict Validator (`feat/config-validation`, ~30 min)**
   - [ ] Implement `shiftctl/config.py` to load `shiftctl.yaml` and `desired/*.yaml` and report all errors (file + hostname) without writing a plan on failure (reject bools/floats as weights; hostname must be valid lowercase DNS and unique across files)

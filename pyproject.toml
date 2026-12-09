@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shiftctl"
+version = "0.1.0"
+description = "Safe, step-by-step multi-CDN traffic weight shifting with health gates and rollback."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+shiftctl = "shiftctl.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["shiftctl*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

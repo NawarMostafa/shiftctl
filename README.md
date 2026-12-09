@@ -9,7 +9,7 @@ Each public hostname of the streaming platform resolves through weighted DNS rec
 | Phase | Scope | State |
 |---|---|---|
 | 0 | Bootstrap: repository, `.gitignore`, `NOTES.md`, this README | Done |
-| 1 | CLI skeleton: `plan` / `apply` subcommands and exit codes | Not started |
+| 1 | CLI skeleton: `plan` / `apply` subcommands and exit codes | Done (commands are stubs until Phases 2-5) |
 | 2 | Config loader and strict validation | Not started |
 | 3 | Resilient API client | Not started |
 | 4 | Deterministic planner | Not started |
@@ -19,11 +19,39 @@ Each public hostname of the streaming platform resolves through weighted DNS rec
 
 ## Quick start
 
-_To be filled in Phase 1 and finished in Phase 6._
+Requires Python 3.11 or later. Everything runs from the project root.
+
+```sh
+# 1. Install shiftctl into a project-local virtual environment
+python3 -m venv .venv            # use python3.11+ explicitly if python3 is older
+.venv/bin/pip install -e '.[dev]'
+
+# 2. Start the mock Traffic API (standard library only, no venv needed)
+python3 mock_traffic_api.py --scenario happy --port 8080
+
+# 3. In another terminal: run the tests, then plan and apply
+.venv/bin/pytest
+export SHIFTCTL_TOKEN=dev-token
+.venv/bin/shiftctl plan  --config shiftctl.yaml --desired ./desired --out plan.json
+.venv/bin/shiftctl apply --config shiftctl.yaml --plan plan.json --dry-run
+.venv/bin/shiftctl apply --config shiftctl.yaml --plan plan.json --metrics-file metrics.prom
+```
+
+_Step 3's `plan` and `apply` are stubs until Phases 2-5 land._
 
 ## Usage & exit codes
 
-_Commands to be filled in Phase 1._
+```text
+shiftctl plan  --config <shiftctl.yaml> --desired <dir> --out <plan.json>
+shiftctl apply --config <shiftctl.yaml> --plan <plan.json> [--dry-run] [--metrics-file <path>]
+```
+
+- `plan` validates the desired state, reads the live records and writes a plan. It never writes to the API.
+- `apply` executes only a reviewed plan; it never computes changes itself. `--dry-run` checks the plan against live state and prints what would happen, with no writes.
+- stdout carries the readable plan and the final summary; stderr carries structured JSON logs.
+- The API token is read only from the environment variable named by `api.token_env` (default `SHIFTCTL_TOKEN`). There is deliberately no flag for it.
+- `python -m shiftctl ...` works the same as the `shiftctl` console script.
+- Command-line usage errors exit 1 (invalid input), not argparse's default 2, because 2 means "partial run" here.
 
 | Code | Meaning |
 |---|---|
@@ -135,7 +163,11 @@ Confirmed before implementation; each is expanded as its phase lands.
 
 ## Testing
 
-_To be filled as tests land (Phase 2 onwards)._
+Run everything with `.venv/bin/pytest`.
+
+| Test file | Covers |
+|---|---|
+| `tests/test_cli.py` | argument parsing for `plan` / `apply`, "highest exit code wins", usage errors exit 1 (never 2), no `--token` flag |
 
 ## Observability
 
@@ -154,6 +186,7 @@ _To be filled in Phase 6, plus anything cut to stay within the time budget._
 | Phase | Time |
 |---|---|
 | 0 | ~5 min |
+| 1 | ~20 min |
 
 ## What the AI got wrong
 
@@ -161,4 +194,6 @@ _To be filled in Phase 6 from `NOTES.md`._
 
 ## Libraries used
 
-_To be filled in Phase 1._
+- **PyYAML** (runtime): parses `shiftctl.yaml` and the desired-state files.
+- **pytest** (development only): the test runner.
+- Everything else is the Python standard library: `argparse` for the CLI and `urllib` for HTTP. Fewer dependencies mean fewer ways a clean-machine install can break.
