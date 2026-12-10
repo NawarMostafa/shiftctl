@@ -164,10 +164,10 @@ One-paragraph summary (from BRIEF "Why this problem matters").
   - [x] Add unit tests in `tests/test_validation.py` covering `desired/` and `testdata/desired-invalid/` (`bad.yaml`, `no-owner.yaml`), asserting every expected error is reported in one run
   - [x] Update README: Phase 2 status, validation behaviour, Testing section
 
-- [ ] **Phase 3: Resilient API Client (`feat/api-client`, ~35 min)**
-  - [ ] Implement `shiftctl/client.py` with env-var token lookup, per-request timeout, shared thread-safe rate limiter, `429` `Retry-After`, exponential backoff + jitter on `5xx`/timeouts with a documented cap, interruptible sleeps, cursor pagination, and `GET`/`PUT`/`health` methods
-  - [ ] Add unit tests in `tests/test_client.py` (in-process fake HTTP server): `429` then success, `5xx` retry cap reached, no retry on `4xx`, `401` fatal, pagination until `next_cursor` is null, persistent page failure surfaces an error
-  - [ ] Update README: Phase 3 status, retry/rate-limit design in Design & decisions
+- [x] **Phase 3: Resilient API Client (`feat/api-client`, ~35 min)**
+  - [x] Implement `shiftctl/client.py` with env-var token lookup, per-request timeout, shared thread-safe rate limiter, `429` `Retry-After`, exponential backoff + jitter on `5xx`/timeouts with a documented cap, interruptible sleeps, cursor pagination, and `GET`/`PUT`/`health` methods
+  - [x] Add unit tests in `tests/test_client.py` (in-process fake HTTP server): `429` then success, `5xx` retry cap reached, no retry on `4xx`, `401` fatal, pagination until `next_cursor` is null, persistent page failure surfaces an error
+  - [x] Update README: Phase 3 status, retry/rate-limit design in Design & decisions
 
 - [ ] **Phase 4: Deterministic Planner (`feat/planner`, ~35 min)**
   - [ ] Implement `shiftctl/planner.py` for `unchanged`/`unmanaged`/missing-host checks, minimal integer steps summing to `100` (3-CDN safe), starting `version`/weights, canonical-JSON SHA-256 checksum, and `plan.json` output; `plan` exits `1` with no file on `list-outage`
