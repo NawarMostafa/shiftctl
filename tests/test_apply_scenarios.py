@@ -10,8 +10,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-
 from conftest import MOCK_TOKEN, ROOT, FakeApi, MockServer, Reply
+
 from shiftctl import cli
 from shiftctl.client import Record
 from shiftctl.config import Policy
@@ -253,7 +253,7 @@ def test_failed_rollback_needs_a_person(
     # Expect exit 3 and a clear human-action line with last known and starting weights
     captured = capsys.readouterr()
     assert code == ExitCode.NEEDS_PERSON
-    line = next(l for l in captured.out.splitlines() if l.startswith("HUMAN ACTION REQUIRED"))
+    line = next(text for text in captured.out.splitlines() if text.startswith("HUMAN ACTION REQUIRED"))
     assert HOST in line
     assert "Last known weights: alpha 30 / bravo 70" in line
     assert "Starting weights: alpha 100 / bravo 0" in line
@@ -275,7 +275,8 @@ def test_412_on_a_step_stops_without_rollback(
     # Arrange: version matches on read, but someone writes before our PUT
     config, plan_path = fake_setup(fake_api, tmp_path, monkeypatch)
     fake_api.script("GET", RECORD, record_reply({"alpha": 100, "bravo": 0}, 1))
-    fake_api.script("PUT", RECORD, (412, {"current": {"hostname": HOST, "weights": {"alpha": 90, "bravo": 10}, "version": 2}}, {}))
+    current = {"hostname": HOST, "weights": {"alpha": 90, "bravo": 10}, "version": 2}
+    fake_api.script("PUT", RECORD, (412, {"current": current}, {}))
     # Expect a conflict, exit 2, exactly one PUT
     assert apply(config, plan_path) == ExitCode.PARTIAL
     assert outcomes(capsys.readouterr().out)[HOST] == "conflict"

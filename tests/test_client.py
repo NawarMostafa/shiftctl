@@ -5,8 +5,8 @@ import time
 from collections.abc import Callable
 
 import pytest
-
 from conftest import MOCK_TOKEN, FakeApi, MockServer, Reply, SeenRequest
+
 from shiftctl.client import (
     ApiError,
     AuthError,

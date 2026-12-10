@@ -15,6 +15,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "ruff>=0.6",
 ]
 
 [project.scripts]
@@ -26,3 +27,11 @@ include = ["shiftctl*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+extend-exclude = ["mock_traffic_api.py"]  # provided file, kept untouched
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]  # pycodestyle, pyflakes, isort, bugbear, pyupgrade

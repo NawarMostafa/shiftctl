@@ -7,8 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-
 from conftest import MOCK_TOKEN, ROOT, MockServer
+
 from shiftctl import cli
 from shiftctl.client import Record
 from shiftctl.config import Policy, load_config, load_desired
@@ -49,7 +49,7 @@ def desired_policies() -> list[Policy]:
 def random_weights(rng: random.Random, cdns: list[str]) -> dict[str, int]:
     """Random integer weights summing to 100."""
     cuts = sorted(rng.randint(0, 100) for _ in range(len(cdns) - 1))
-    return {c: b - a for c, a, b in zip(cdns, [0, *cuts], [*cuts, 100])}
+    return {c: b - a for c, a, b in zip(cdns, [0, *cuts], [*cuts, 100], strict=True)}
 
 
 # --- Step algorithm ---

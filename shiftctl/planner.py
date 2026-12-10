@@ -91,10 +91,8 @@ def compute_steps(start: Weights, target: Weights, max_step: int) -> list[Weight
         must = [c for c in cdns if extra[c] == steps_left]
 
         # Then the CDNs furthest behind the straight line (largest remainder); ties by name
-        def behind(c: str) -> Fraction:
-            return begin[c] + Fraction(end[c] - begin[c]) * i / count - (current[c] + base[c])
-
-        others = sorted((c for c in cdns if 0 < extra[c] < steps_left), key=lambda c: (-behind(c), c))
+        behind = {c: begin[c] + Fraction(end[c] - begin[c]) * i / count - (current[c] + base[c]) for c in cdns}
+        others = sorted((c for c in cdns if 0 < extra[c] < steps_left), key=lambda c: (-behind[c], c))
         chosen = set(must + others[: per_step - len(must)])
 
         # Move every CDN and record the step
