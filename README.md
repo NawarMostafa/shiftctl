@@ -12,7 +12,7 @@ Each public hostname of the streaming platform resolves through weighted DNS rec
 | 1 | CLI skeleton: `plan` / `apply` subcommands and exit codes | Done (commands are stubs until Phases 2-5) |
 | 2 | Config loader and strict validation | Done |
 | 3 | Resilient API client | Done |
-| 4 | Deterministic planner | Not started |
+| 4 | Deterministic planner | Done |
 | 5 | Apply engine, health gate, observability | Not started |
 | 6 | Finalize README and verify every scenario | Not started |
 | 7 | Optional extras | Not started |
@@ -37,7 +37,7 @@ export SHIFTCTL_TOKEN=dev-token
 .venv/bin/shiftctl apply --config shiftctl.yaml --plan plan.json --metrics-file metrics.prom
 ```
 
-_Step 3's `plan` and `apply` are stubs until Phases 2-5 land._
+_`plan` works (Phase 4); `apply` is a stub until Phase 5._
 
 ## Usage & exit codes
 
@@ -176,6 +176,58 @@ Confirmed before implementation; each is expanded as its phase lands.
   - **Token:** read only from the variable named by `token_env`; it never appears in `repr`.
   - **Hooks:** `on_request(method, status)` and `on_retry(reason, method, path, attempt, delay)` hooks give Phase 5 its logs and metrics without the client knowing about either.
 
+- **Planner (Phase 4, `shiftctl/planner.py`):**
+  - **Step algorithm: a basic move per step, plus an extra +1 where needed.** The number of steps is `n = ceil(largest change / max_step)`, the fewest the brief allows. The rest of the algorithm decides how to split each CDN's change into `n` integer moves.
+    - **The basic move alone is not correct.** Each CDN's basic move per step is `base = floor(change / n)`. When a change doesn't divide evenly by `n`, base moves alone **don't reach the target and don't sum to 100**. Example: `alpha 60 / bravo 30 / charlie 10` to `alpha 45 / bravo 55 / charlie 0`, `max_step 10`:
+
+      | | alpha | bravo | charlie | Sum |
+      |---|---|---|---|---|
+      | change | −15 | +25 | −10 | 0 |
+      | `n` = ceil(25 / 10) | 3 | | | |
+      | `base` = floor(change / 3) | −5 | +8 | −4 | **−1 per step** |
+      | base moves only, after 3 steps | 45 ✓ | 54 ✗ | −2 ✗ | 97 ✗ |
+
+      `floor` rounds down, so each step loses a little (here, 1 point per step), and the leftovers pile up.
+    - **The extra +1s fix it.** Each CDN has `extra = change − base × n` leftover points: alpha 0, bravo 1, charlie 2. Each is handed out as a **+1 in one of the steps**. Every step gets exactly `per_step = −sum(base) = 1` of them, which brings the sum back to 100. Every CDN's move is then either `base` or `base + 1`, and both are ≤ `max_step` because `|change| / n ≤ max_step`, so **rounding can never break the `max_step` rule**.
+    - **Who gets the +1 in each step:** two rules, in order.
+      1. **Forced:** a CDN whose leftover +1s equal the steps left must take one now, or it can't reach its target.
+      2. **Most behind:** the remaining +1s go to the CDNs furthest from the ideal straight line, measured as `behind = straight-line value − value with base only`. This is largest-remainder rounding. Ties go to the CDN name that sorts first.
+
+      | Step | Forced? | behind (with base only) | Gets +1 | alpha | bravo | charlie | Sum |
+      |---|---|---|---|---|---|---|---|
+      | start | | | | 60 | 30 | 10 | 100 |
+      | 1 | – | bravo 38.33 − 38 = 0.33; **charlie** 6.67 − 6 = **0.67** | charlie | 55 | 38 | 7 | 100 |
+      | 2 | – | **bravo** 46.67 − 46 = **0.67**; charlie 3.33 − 3 = 0.33 | bravo | 50 | 47 | 3 | 100 |
+      | 3 | **charlie** (1 left, 1 step left) | – | charlie | **45** | **55** | **0** | 100 |
+
+      Moves per step: alpha 5/5/5, bravo 8/9/8, charlie 3/4/3. Each is ≤ `max_step` 10, every step sums to 100, and the last step is exactly the target. Weights move in one direction only, so they always stay between start and target, inside 0-100.
+    - **Why not just round each step of the straight line?** That was the first design, and it was written in AGENTS.md. Rounding each step **on its own** can round one step down and the next one up for the same CDN, which makes that CDN move `max_step + 1`. Running 200,000 random changes through the rule check found 838 failures (about 0.4%), for example `alpha 68 / bravo 23 / charlie 9 / delta 0` to `alpha 33 / bravo 53 / charlie 0 / delta 14` with `max_step 4`, where alpha moves 5 in step 5. The base-plus-extra approach had 0 failures on the same cases. `compute_steps` still re-checks every rule and raises if one is ever broken, and `tests/test_planner.py` runs 20,000 random changes as a guard (see "What the AI got wrong").
+  - **Live state:** a desired hostname missing from the live records stops the plan (exit 1, no file), the same as a validation error. The plan keeps the record's own CDNs, plus any the target turns on. It doesn't add unused `charlie: 0` entries to `api`.
+  - **Plan file:** each hostname records `version`, `start`, `steps`, `target`, `max_step`, `owner` and `source` (the file name only). Unchanged hostnames have `steps: []`. Unmanaged records are listed with their weights. There are no timestamps, so the same inputs always produce a byte-identical plan.
+  - **Checksum:** SHA-256 over canonical JSON (`sort_keys`, compact separators) of everything except `checksum`. `plan_id` is its first 12 hex characters. The checksum detects edits and corruption, but it is **not** a signature: anyone can recompute it. As a second line of defence, `load_plan` re-checks every step rule, so even a hand-edited plan with a recomputed checksum can't skip `max_step`. Signing (e.g. HMAC with a CI-held key) is listed under Before production.
+  - **No partial plan:** the file is written to a temp file and renamed into place, and only after every record was read and every step computed. If paging fails (`list-outage`), `plan` exits 1 and writes nothing.
+
+Sample `plan` output against the mock:
+
+```text
+Plan fadeb7b6ad82: 4 to change, 1 unchanged, 1 unmanaged
+
+api.streamco.example  (team-playback, playback.yaml, version 1, max_step 25)
+  start   alpha 100 / bravo 0
+  step 1  alpha 75 / bravo 25
+  step 2  alpha 50 / bravo 50
+...
+web.streamco.example  (team-web, web.yaml, version 1, max_step 10)
+  start   alpha 60 / bravo 30 / charlie 10
+  step 1  alpha 55 / bravo 40 / charlie 5
+  step 2  alpha 50 / bravo 50 / charlie 0
+
+search.streamco.example: unchanged (alpha 70 / bravo 30)
+legacy.streamco.example: unmanaged, never changed (alpha 100)
+
+wrote plan.json
+```
+
 ## Testing
 
 Run everything with `.venv/bin/pytest`.
@@ -185,6 +237,7 @@ Run everything with `.venv/bin/pytest`.
 | `tests/test_cli.py` | argument parsing for `plan` / `apply`, "highest exit code wins", usage errors exit 1 (never 2), no `--token` flag |
 | `tests/test_validation.py` | provided `shiftctl.yaml` and `desired/` load cleanly; `testdata/desired-invalid/` yields exactly the 11 expected issues in one run; hostname rules; bools/floats, duplicate hostnames across files, duplicate YAML keys, YAML syntax errors, empty or missing directory, unknown keys; invalid `shiftctl.yaml` reports every field; `plan` exits 1 and writes no file |
 | `tests/test_client.py` | against an in-process fake: token from the environment only, `429` then success, the `5xx` cap (exactly 5 attempts), timeouts, each `4xx` mapped to a typed error with no retry (`401` auth, `404` not found), backoff bounds, Ctrl-C cutting a backoff short, pagination until `null`, a failing page with no partial list, a repeated cursor, `If-Match` and `change_id` on `PUT`, `412` as a conflict, an ambiguous `504` that landed (success), a `503` that didn't land (sent again), a foreign change after a `5xx` (conflict), and the rate limiter across threads. Against the real mock: all 6 records despite 20% `503`s, `list-outage` raising, a bad token, and `chaos` writes with no false conflict |
+| `tests/test_planner.py` | the expected steps for api, video, web (3 CDNs) and status; unchanged; missing CDN = 0; ties by CDN name; 20,000 random changes keep every rule with the fewest steps; the seed-data plan matches the table above; determinism; an unknown live hostname gives an issue; a plan file round-trip; an edited plan fails the checksum; a corrupted file; a recomputed checksum still fails the step rules. `plan` CLI against the real mock: exit 0 with a valid file, `list-outage` exits 1 with no file, a missing token exits 1 |
 | `tests/conftest.py` | fixtures: `fake_api` (a scripted in-process HTTP server) and `mock_server(scenario, error_rate)`, which starts `mock_traffic_api.py` on a free port and resets it |
 
 ## Observability
@@ -193,7 +246,9 @@ _To be filled in Phase 5._
 
 ## Before production
 
-_To be filled in Phase 6._
+_To be completed in Phase 6._
+
+- Sign `plan.json` (e.g. HMAC or a CI signing key) so that `apply` can check *who* produced a plan, not only that it is intact.
 
 ## Left out
 
@@ -207,6 +262,7 @@ _To be filled in Phase 6, plus anything cut to stay within the time budget._
 | 1 | ~20 min |
 | 2 | ~35 min |
 | 3 | ~35 min |
+| 4 | ~35 min |
 
 ## What the AI got wrong
 

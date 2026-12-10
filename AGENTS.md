@@ -46,7 +46,7 @@ Run from the project root with Python 3.11+. The README must work on a clean mac
 Assessment criterion #1 is behaviour when the API, health data, or other people misbehave. These rules are mandatory:
 - **`chaos` scenario**: 20% of `PUT`s are applied then answered `504`. Handle via the Non-Idempotent Writes rule; a falsely reported conflict is a bug.
 - **`list-outage` scenario**: if pagination fails after retries, `plan` exits `1` and writes no plan file (never a partial plan).
-- **Step algorithm**: deterministic; step `i` of `n = ceil(max_delta / max_step)` uses linear interpolation from start to target, rounded with largest-remainder (ties broken by CDN name order) so weights are integers summing to `100`; assert no CDN moves more than `max_step` between consecutive steps and the last step equals the target. Must handle 3 CDNs (e.g. `web` drains `charlie` 10 -> 0).
+- **Step algorithm**: deterministic; `n = ceil(max_delta / max_step)` steps; each CDN moves `floor(delta / n)` or that plus 1 per step (never more than `max_step`), and the +1s in each step go to the CDNs furthest behind the linear path (largest remainder, ties by CDN name), forced ones first so the last step equals the target. (Rounding each interpolated step on its own was rejected: it breaks `max_step` in ~0.4% of random cases); assert no CDN moves more than `max_step` between consecutive steps and the last step equals the target. Must handle 3 CDNs (e.g. `web` drains `charlie` 10 -> 0).
 - **Checksum**: SHA-256 over canonical JSON (`sort_keys=True`, `separators=(",", ":")`) of the plan body excluding the checksum field. Integrity only, not authenticity (document in README).
 - **`change_id` format**: `<plan_id>/<hostname>/step-<n>`, rollback writes use `<plan_id>/<hostname>/rollback`; `plan_id` = first 12 hex chars of the checksum.
 - **Health gate**: a pure function in `shiftctl/health.py`. A CDN fails when weight > 0, requests >= `min_requests`, and error ratio > `max_error_ratio`. **Decision (confirmed):** samples below `min_requests` pass the gate with a warning log (`insufficient_data`); the gate fails only when `requests >= min_requests` and `error_ratio > max_error_ratio`. Note: `status.streamco.example` gets only ~40 rpm and never reaches 500.
@@ -169,10 +169,10 @@ One-paragraph summary (from BRIEF "Why this problem matters").
   - [x] Add unit tests in `tests/test_client.py` (in-process fake HTTP server): `429` then success, `5xx` retry cap reached, no retry on `4xx`, `401` fatal, pagination until `next_cursor` is null, persistent page failure surfaces an error
   - [x] Update README: Phase 3 status, retry/rate-limit design in Design & decisions
 
-- [ ] **Phase 4: Deterministic Planner (`feat/planner`, ~35 min)**
-  - [ ] Implement `shiftctl/planner.py` for `unchanged`/`unmanaged`/missing-host checks, minimal integer steps summing to `100` (3-CDN safe), starting `version`/weights, canonical-JSON SHA-256 checksum, and `plan.json` output; `plan` exits `1` with no file on `list-outage`
-  - [ ] Add unit tests in `tests/test_planner.py` (brief example `100/0 -> 75/25 -> 50/50`, `web` 3-CDN drain, step count = `ceil(max_delta / max_step)`, determinism, checksum tamper detection)
-  - [ ] Update README: Phase 4 status, step algorithm and checksum (integrity only) in Design & decisions, sample `plan` output
+- [x] **Phase 4: Deterministic Planner (`feat/planner`, ~35 min)**
+  - [x] Implement `shiftctl/planner.py` for `unchanged`/`unmanaged`/missing-host checks, minimal integer steps summing to `100` (3-CDN safe), starting `version`/weights, canonical-JSON SHA-256 checksum, and `plan.json` output; `plan` exits `1` with no file on `list-outage`
+  - [x] Add unit tests in `tests/test_planner.py` (brief example `100/0 -> 75/25 -> 50/50`, `web` 3-CDN drain, step count = `ceil(max_delta / max_step)`, determinism, checksum tamper detection)
+  - [x] Update README: Phase 4 status, step algorithm and checksum (integrity only) in Design & decisions, sample `plan` output
 
 - [ ] **Phase 5: Apply Engine, Health Gate & Observability (`feat/apply-engine`, ~70 min)**
   - [ ] Implement `shiftctl/health.py` (pure health-gate function, incl. `< min_requests` decision) and `tests/test_health.py`
