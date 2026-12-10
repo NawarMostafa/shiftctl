@@ -11,7 +11,7 @@ Each public hostname of the streaming platform resolves through weighted DNS rec
 | 0 | Bootstrap: repository, `.gitignore`, `NOTES.md`, this README | Done |
 | 1 | CLI skeleton: `plan` / `apply` subcommands and exit codes | Done (commands are stubs until Phases 2-5) |
 | 2 | Config loader and strict validation | Done |
-| 3 | Resilient API client | Not started |
+| 3 | Resilient API client | Done |
 | 4 | Deterministic planner | Not started |
 | 5 | Apply engine, health gate, observability | Not started |
 | 6 | Finalize README and verify every scenario | Not started |
@@ -166,6 +166,15 @@ Confirmed before implementation; each is expanded as its phase lands.
   - unknown keys are flagged, which catches typos like `max_steps`;
   - `shiftctl.yaml` itself is validated (types and ranges), and `api.token_env` defaults to `SHIFTCTL_TOKEN` when omitted.
 - **Validated policies are normalized:** weights cover every configured CDN, with a missing CDN set to 0, and `max_step` has the default applied. The planner gets one consistent shape.
+- **API client (Phase 3, `shiftctl/client.py`):** one `TrafficClient` and one `RateLimiter` are shared by all worker threads.
+  - **Rate limit:** a thread-safe token bucket at 4 requests per second with no burst, so parallel hostnames together stay below the mock's 5 req/s.
+  - **Retry cap:** at most 5 attempts per request, and `429`s count toward it. On `429`, it waits for `Retry-After` (capped at 60 s). On `5xx`, a timeout or a connection error, it backs off exponentially from 0.5 s with jitter (each delay is 50-100% of `min(8 s, 0.5 s x 2^(attempt-1))`).
+  - **No retry** on other `4xx`. Errors are typed: `401` is `AuthError`, `404` is `NotFoundError`, `412` is `ConflictError` (carrying the current record), and anything else is `ApiError`.
+  - **Writes are never retried blindly.** After a `5xx` or timeout, the client re-reads the record. If our `change_id` and weights are there, the write landed and its new `ETag` is used. If the record is unchanged at our `ETag`, the `PUT` is sent again. Anything else is a conflict. The `chaos` scenario relies on this.
+  - **Pagination** follows `next_cursor` until it is null and raises on a failure, so a caller never sees a partial list. A repeated cursor is rejected.
+  - **Interruptible waits:** every wait (rate limiter, backoff, `Retry-After`) uses a shared `threading.Event`, so Ctrl-C stops waiting at once (used in Phase 5).
+  - **Token:** read only from the variable named by `token_env`; it never appears in `repr`.
+  - **Hooks:** `on_request(method, status)` and `on_retry(reason, method, path, attempt, delay)` hooks give Phase 5 its logs and metrics without the client knowing about either.
 
 ## Testing
 
@@ -175,6 +184,8 @@ Run everything with `.venv/bin/pytest`.
 |---|---|
 | `tests/test_cli.py` | argument parsing for `plan` / `apply`, "highest exit code wins", usage errors exit 1 (never 2), no `--token` flag |
 | `tests/test_validation.py` | provided `shiftctl.yaml` and `desired/` load cleanly; `testdata/desired-invalid/` yields exactly the 11 expected issues in one run; hostname rules; bools/floats, duplicate hostnames across files, duplicate YAML keys, YAML syntax errors, empty or missing directory, unknown keys; invalid `shiftctl.yaml` reports every field; `plan` exits 1 and writes no file |
+| `tests/test_client.py` | against an in-process fake: token from the environment only, `429` then success, the `5xx` cap (exactly 5 attempts), timeouts, each `4xx` mapped to a typed error with no retry (`401` auth, `404` not found), backoff bounds, Ctrl-C cutting a backoff short, pagination until `null`, a failing page with no partial list, a repeated cursor, `If-Match` and `change_id` on `PUT`, `412` as a conflict, an ambiguous `504` that landed (success), a `503` that didn't land (sent again), a foreign change after a `5xx` (conflict), and the rate limiter across threads. Against the real mock: all 6 records despite 20% `503`s, `list-outage` raising, a bad token, and `chaos` writes with no false conflict |
+| `tests/conftest.py` | fixtures: `fake_api` (a scripted in-process HTTP server) and `mock_server(scenario, error_rate)`, which starts `mock_traffic_api.py` on a free port and resets it |
 
 ## Observability
 
@@ -195,6 +206,7 @@ _To be filled in Phase 6, plus anything cut to stay within the time budget._
 | 0 | ~5 min |
 | 1 | ~20 min |
 | 2 | ~35 min |
+| 3 | ~35 min |
 
 ## What the AI got wrong
 
