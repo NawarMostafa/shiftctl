@@ -181,9 +181,9 @@ One-paragraph summary (from BRIEF "Why this problem matters").
   - [x] Add integration tests in `tests/test_apply_scenarios.py` against the mock subprocess fixture: happy path (exit `0`), `degraded` rollback (exit `2`), `/_admin/drift` conflict (exit `2`), already-applied, `chaos` does not produce false conflicts, `list-outage` plan exits `1`; plus fake-API tests for failed rollback (exit `3`)
   - [x] Update README: Phase 5 status, health gate / rollback / signals decisions, Observability section (log fields, metric names)
 
-- [ ] **Phase 6: Finalize README & Pre-Deadline Verification (`docs/readme-and-tests`, ~30 min)**
-  - [ ] Finalize `README.md`: polish Quick start for a clean machine, Libraries used, rewrite "Build phases" in past tense, and fill Before production, Left out, Time spent, and `"What the AI got wrong"` (from `NOTES.md`)
-  - [ ] Run full `pytest` suite and end-to-end runs against every `mock_traffic_api.py` scenario (`happy`, `degraded`, `list-outage`, `chaos`) ahead of December 9, 2026
+- [x] **Phase 6: Finalize README & Pre-Deadline Verification (`docs/readme-and-tests`, ~30 min)**
+  - [x] Finalize `README.md`: polish Quick start for a clean machine, Libraries used, rewrite "Build phases" in past tense, and fill Before production, Left out, Time spent, and `"What the AI got wrong"` (from `NOTES.md`)
+  - [x] Run full `pytest` suite and end-to-end runs against every `mock_traffic_api.py` scenario (`happy`, `degraded`, `list-outage`, `chaos`) ahead of December 9, 2026
 
 - [ ] **Phase 7: Optional Extras (Only After Core Works)**
   - [ ] Crash/resume support without weakening conflict detection

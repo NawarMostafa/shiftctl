@@ -18,6 +18,7 @@ from shiftctl.client import (
     StopRequested,
     TokenError,
     TrafficClient,
+    WriteOutcomeUnknown,
     read_token,
 )
 
@@ -301,6 +302,23 @@ def test_put_never_landing_hits_the_cap(fake_api: FakeApi) -> None:
     with pytest.raises(RetriesExhaustedError):
         put_step(client)
     assert len(fake_api.calls("PUT", RECORD_PATH)) == 5
+
+
+def test_stop_during_write_confirmation_is_reported_as_unknown(fake_api: FakeApi) -> None:
+    # Arrange: PUT gets a 503, and a signal arrives before the re-read can be sent
+    stop = threading.Event()
+    fake_api.script("PUT", RECORD_PATH, (503, None, {}))
+    fake_api.script("GET", RECORD_PATH, LANDED)
+    client, _, _ = make_client(
+        fake_api,
+        stop=stop,
+        limiter=RateLimiter(rate=0.5, burst=1),  # the re-read must wait 2 s for a token
+        on_request=lambda method, status: stop.set(),
+    )
+    # Expect a distinct error: we do not know whether the write landed
+    with pytest.raises(WriteOutcomeUnknown):
+        put_step(client)
+    assert fake_api.calls("GET", RECORD_PATH) == []
 
 
 # --- Health ---
