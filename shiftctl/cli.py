@@ -6,8 +6,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from shiftctl import __version__
+from shiftctl.client import ApiError, AuthError, TokenError, TrafficClient, read_token
 from shiftctl.config import ConfigError, Issue, load_config, load_desired
 from shiftctl.exit_codes import ExitCode
+from shiftctl.planner import build_plan, render_plan, write_plan
 
 # --- Argument parsing ---
 
@@ -78,10 +80,45 @@ def run_plan(args: argparse.Namespace) -> ExitCode:
         report_issues(desired.issues)
         return ExitCode.INVALID
 
-    print(f"validated {len(desired.policies)} policies from {len(desired.files)} files")
-    # Phase 4: read live records and write the plan.
-    print("shiftctl plan: reading live records and writing the plan arrive in Phase 4", file=sys.stderr)
-    return ExitCode.INVALID
+    # Read every live record (retries and paging handled by the client)
+    try:
+        client = TrafficClient(
+            config.api.base_url,
+            read_token(config.api.token_env),
+            timeout=config.api.timeout_seconds,
+            on_retry=_print_retry,  # Phase 5: JSON logs
+        )
+        records = client.list_records()
+    except TokenError as exc:
+        print(f"error: {exc}; no plan written", file=sys.stderr)
+        return ExitCode.INVALID
+    except AuthError:
+        print(f"error: the API rejected the token in {config.api.token_env}; no plan written", file=sys.stderr)
+        return ExitCode.INVALID
+    except ApiError as exc:
+        print(f"error: could not read live records: {exc}; no plan written", file=sys.stderr)
+        return ExitCode.INVALID
+
+    # Compute the plan; unknown hostnames mean no plan
+    plan, issues = build_plan(desired.policies, records)
+    if plan is None:
+        report_issues(issues)
+        return ExitCode.INVALID
+
+    # Write the file, then print the readable plan
+    try:
+        write_plan(plan, args.out)
+    except OSError as exc:
+        print(f"error: cannot write {args.out}: {exc.strerror}", file=sys.stderr)
+        return ExitCode.INVALID
+    print(render_plan(plan), end="")
+    print(f"\nwrote {args.out}")
+    return ExitCode.OK
+
+
+def _print_retry(reason: str, method: str, path: str, attempt: int, delay: float) -> None:
+    """Show a retry on stderr."""
+    print(f"retry: {reason} on {method} {path} (attempt {attempt}), waiting {delay:.1f}s", file=sys.stderr)
 
 
 def run_apply(args: argparse.Namespace) -> ExitCode:
