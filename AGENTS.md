@@ -174,12 +174,12 @@ One-paragraph summary (from BRIEF "Why this problem matters").
   - [x] Add unit tests in `tests/test_planner.py` (brief example `100/0 -> 75/25 -> 50/50`, `web` 3-CDN drain, step count = `ceil(max_delta / max_step)`, determinism, checksum tamper detection)
   - [x] Update README: Phase 4 status, step algorithm and checksum (integrity only) in Design & decisions, sample `plan` output
 
-- [ ] **Phase 5: Apply Engine, Health Gate & Observability (`feat/apply-engine`, ~70 min)**
-  - [ ] Implement `shiftctl/health.py` (pure health-gate function, incl. `< min_requests` decision) and `tests/test_health.py`
-  - [ ] Implement `shiftctl/observability.py` for structured JSON logs on `stderr` and Prometheus metrics on `--metrics-file`
-  - [ ] Implement `shiftctl/applier.py` and signal/exit-code handling (`0`, `1`, `2`, `3`, `130`) in `shiftctl/cli.py` (`--dry-run`, concurrency, version check, `If-Match`/`412` conflict, ambiguous-`504` re-read, `soak_seconds` health gate, single-write rollback, failed-rollback escalation with `HUMAN ACTION REQUIRED`, last-known-weights summary)
-  - [ ] Add integration tests in `tests/test_apply_scenarios.py` against the mock subprocess fixture: happy path (exit `0`), `degraded` rollback (exit `2`), `/_admin/drift` conflict (exit `2`), already-applied, `chaos` does not produce false conflicts, `list-outage` plan exits `1`; plus fake-API tests for failed rollback (exit `3`)
-  - [ ] Update README: Phase 5 status, health gate / rollback / signals decisions, Observability section (log fields, metric names)
+- [x] **Phase 5: Apply Engine, Health Gate & Observability (`feat/apply-engine`, ~70 min)**
+  - [x] Implement `shiftctl/health.py` (pure health-gate function, incl. `< min_requests` decision) and `tests/test_health.py`
+  - [x] Implement `shiftctl/observability.py` for structured JSON logs on `stderr` and Prometheus metrics on `--metrics-file`
+  - [x] Implement `shiftctl/applier.py` and signal/exit-code handling (`0`, `1`, `2`, `3`, `130`) in `shiftctl/cli.py` (`--dry-run`, concurrency, version check, `If-Match`/`412` conflict, ambiguous-`504` re-read, `soak_seconds` health gate, single-write rollback, failed-rollback escalation with `HUMAN ACTION REQUIRED`, last-known-weights summary)
+  - [x] Add integration tests in `tests/test_apply_scenarios.py` against the mock subprocess fixture: happy path (exit `0`), `degraded` rollback (exit `2`), `/_admin/drift` conflict (exit `2`), already-applied, `chaos` does not produce false conflicts, `list-outage` plan exits `1`; plus fake-API tests for failed rollback (exit `3`)
+  - [x] Update README: Phase 5 status, health gate / rollback / signals decisions, Observability section (log fields, metric names)
 
 - [ ] **Phase 6: Finalize README & Pre-Deadline Verification (`docs/readme-and-tests`, ~30 min)**
   - [ ] Finalize `README.md`: polish Quick start for a clean machine, Libraries used, rewrite "Build phases" in past tense, and fill Before production, Left out, Time spent, and `"What the AI got wrong"` (from `NOTES.md`)
