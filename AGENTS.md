@@ -187,6 +187,6 @@ One-paragraph summary (from BRIEF "Why this problem matters").
 
 - [ ] **Phase 7: Optional Extras (Only After Core Works)**
   - [ ] Crash/resume support without weakening conflict detection
-  - [ ] GitHub Actions lint & test workflow
+  - [x] GitHub Actions lint & test workflow
   - [ ] Property-based tests for step calculation
   - [ ] Update README: Phase 7 status and a note for each extra that was done

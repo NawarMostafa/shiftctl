@@ -181,7 +181,7 @@ def mock_server() -> Iterator[Callable[..., MockServer]]:
                 return server
             except (urllib.error.URLError, ConnectionError):
                 if time.monotonic() > deadline or process.poll() is not None:
-                    raise RuntimeError("mock_traffic_api.py did not start")
+                    raise RuntimeError("mock_traffic_api.py did not start") from None
                 time.sleep(0.05)
 
     yield start

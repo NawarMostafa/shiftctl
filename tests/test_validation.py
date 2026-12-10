@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from shiftctl import cli
-from shiftctl.config import Config, ConfigError, load_config, load_desired, is_valid_hostname
+from shiftctl.config import Config, ConfigError, is_valid_hostname, load_config, load_desired
 from shiftctl.exit_codes import ExitCode
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -250,7 +250,11 @@ def test_structural_problems(tmp_path: Path, config: Config) -> None:
         "d_unknown_key.yaml",
         "owner: team\nteam: x\npolicies:\n  - hostname: d.example\n    weights: {alpha: 100}\n    max_steps: 5\n",
     )
-    write(tmp_path, "e_bad_weights.yaml", "owner: team\npolicies:\n  - hostname: e.example\n    weights: 100\n  - just-a-string\n")
+    write(
+        tmp_path,
+        "e_bad_weights.yaml",
+        "owner: team\npolicies:\n  - hostname: e.example\n    weights: 100\n  - just-a-string\n",
+    )
     state = load_desired(tmp_path, config)
 
     # Expect one matching issue per file
