@@ -13,7 +13,7 @@ Each public hostname of the streaming platform resolves through weighted DNS rec
 | 4 | Deterministic planner | Done |
 | 5 | Apply engine, health gate, observability | Done |
 | 6 | Finalize README and verify every scenario | Done |
-| 7 | Optional extras | Not started (see [Left out](#left-out)) |
+| 7 | Optional extras | GitHub Actions CI done; resume and property tests left out |
 
 All 130 tests pass (`.venv/bin/pytest`, about 60 s), and every mock scenario was run end to end (see [Phase 6](#phase-6-finalize--verify)).
 
@@ -31,8 +31,9 @@ python3 -m venv .venv
 .venv/bin/pip install -e '.[dev]'        # shiftctl + PyYAML, plus pytest for the tests
 .venv/bin/shiftctl --version             # check: prints "shiftctl 0.1.0"
 
-# 2. Run the tests (they start their own mock servers on free ports)
+# 2. Run the tests (they start their own mock servers on free ports), and the linter
 .venv/bin/pytest
+.venv/bin/ruff check .
 
 # 3. Terminal 1: start the mock Traffic API (standard library only, no venv needed)
 python3 mock_traffic_api.py --scenario happy --port 8080
@@ -63,6 +64,7 @@ cat metrics.prom
 | `shiftctl/observability.py` | JSON logs and Prometheus metrics |
 | `shiftctl/exit_codes.py` | exit codes; the highest wins |
 | `tests/` | unit, fake-API and real-mock tests (see [Testing](#testing)) |
+| `.github/workflows/ci.yml` | CI: ruff, plus pytest on Python 3.11 / 3.12 / 3.13 |
 | `AGENTS.md`, `NOTES.md` | the AI agent's working rules and the log of its mistakes |
 
 Provided files, committed untouched: `BRIEF.md`, `mock_traffic_api.py`, `shiftctl.yaml`, `desired/`, `testdata/`.
@@ -177,7 +179,13 @@ The work was split into phases, each on its own branch and merged into `main` wi
 - Finished this README: Quick start for a clean machine, the libraries, Before production, Left out, Time spent, and What the AI got wrong.
 
 ### Phase 7: Optional extras
-- Not done. See [Left out](#left-out).
+- **GitHub Actions CI** (`.github/workflows/ci.yml`), on every push, on pull requests to `main`, and on manual runs:
+  - **`lint` job:** `ruff check` on Python 3.13. Errors appear as inline annotations on the changed lines.
+  - **`test` job:** a matrix of **Python 3.11, 3.12 and 3.13**. 3.11 is the oldest version `pyproject.toml` promises, and it isn't installed on the development machine, so CI is the only place it is tested. The job installs with `pip install -e '.[dev]'` (the same command as the Quick start), checks that `shiftctl --version` starts, then runs the whole suite, including the real-mock and real-signal tests on Linux.
+  - `fail-fast: false`, so one Python version failing doesn't hide the others. A newer push to the same branch cancels the older run. The token is read-only (`permissions: contents: read`). pip downloads are cached.
+- **Lint config** in `pyproject.toml`: ruff with `pycodestyle`, `pyflakes`, `isort`, `bugbear` and `pyupgrade` rules, `target-version = "py311"` (so syntax newer than 3.11 is flagged) and a 130-character line limit. The provided `mock_traffic_api.py` is excluded, so it stays untouched. Run it locally with `.venv/bin/ruff check .`.
+- **What the first lint run found** (all fixed; the 130 tests still pass): unsorted imports, two long lines, `zip()` without `strict=`, an ambiguous variable name `l`, a `raise` inside `except` without `from`, and one real code smell. In `planner.py`, a helper read the loop variable `i` through a closure. It was correct only because it was called inside the same loop pass, so it's now a plain dict computed per step.
+- Resume after a crash and property-based tests were left out (see [Left out](#left-out)).
 
 ## Design & decisions
 
@@ -359,7 +367,7 @@ What I would add before letting this change real traffic:
 - **Paging people:** `needs_person` and `rollback_failed` should alert the on-call engineer (pager or chat), not only print a line. Push the metrics to a Pushgateway or the run's CI job, so they're kept.
 - **Secrets:** read the token from a secret manager or a CI-injected variable, scoped to the vendor API, and rotate it regularly.
 - **Run from CI:** `plan` on every pull request (posting the plan as a comment), with a reviewed approval before `apply`, so desired state, plan and apply are linked in the audit trail.
-- **Static checks:** run `ruff` and `mypy --strict` in CI. The code is fully type-annotated, but no type checker or linter was run in this exercise.
+- **Type checking:** add `mypy --strict` to CI. The code is fully type-annotated and `ruff` runs in CI, but no type checker has been run yet.
 - **Tuning:** move the retry cap, rate limit and backoff into `shiftctl.yaml`; honour `Retry-After` in its HTTP-date form; adapt to rate-limit headers if the vendor sends them.
 - **Windows:** signal handling was only tested on macOS/Linux.
 
@@ -367,7 +375,6 @@ What I would add before letting this change real traffic:
 
 - **Phase 7 extras**, all optional in the brief:
   - **Resume after a crash:** not built. The idea: read each record and use `updated_by == <plan_id>/<host>/step-<n>` together with `version` to find the last completed step, and refuse to continue if anyone else touched it. That would keep conflict detection intact.
-  - **GitHub Actions workflow:** not added.
   - **Property-based tests:** no Hypothesis. A seeded random test runs 20,000 changes through the step rules instead. Hypothesis would add input shrinking.
 - **A rollback after a stop:** if a signal arrives after a step has landed, the hostname stays at that step and the summary says so. It isn't rolled back automatically, because rolling back would be a new write after the operator asked us to stop.
 - **Re-checking unchanged hostnames:** `apply` doesn't read hostnames that were `unchanged` at plan time; there is nothing to write.
@@ -386,11 +393,12 @@ Estimates per phase. They include reviewing and explaining the code along the wa
 | 4 Planner | ~35 min |
 | 5 Apply, health, observability | ~70 min |
 | 6 Verify & README | ~30 min |
-| **Total** | **~3 h 50 min** |
+| 7 GitHub Actions CI (optional) | ~15 min |
+| **Total** | **~4 h 05 min** (3 h 50 min for the required work) |
 
 ## What the AI got wrong
 
-From `NOTES.md`, which was kept as the work went on. Each entry was caught by a test, a check, or the user's review:
+From `NOTES.md`, which was kept as the work went on. Each entry was caught by a test, a check, a linter, or the user's review:
 
 | When | What the AI produced | What was wrong | How it was caught | Fix |
 |---|---|---|---|---|
@@ -402,19 +410,21 @@ From `NOTES.md`, which was kept as the work went on. Each entry was caught by a 
 | Phase 5 | A chaos test with 4 workers that looked for a 504 in the logs | 504s are counted in metrics, not logged, and with parallel workers a 504 happening at all was random | The first test run | `concurrency: 1` (deterministic) and an assertion on the `PUT`/`504` metric |
 | Phase 5 | On Ctrl-C during the re-read after an unclear `PUT`, the old weights were printed as "last known" | The write may have landed, so those weights could be wrong | Phase 6 manual Ctrl-C run, then a review of every stop path | `WriteOutcomeUnknown`, an honest summary line, and a test |
 | Phase 5 | "apply takes about 30 s" in the Quick start | It takes about 11 s with 4 hostnames in parallel | Timing the Phase 6 runs | Corrected |
+| Phase 7 | A helper in `compute_steps` that read the loop variable `i` through a closure | Correct only by accident of when it was called; a later refactor could silently use the wrong step | The first `ruff check` run while adding CI (B023) | A plain dict computed per step |
 
 **Lesson:** the one serious error, the step algorithm, came from a rule that "sounded right" and was even written into the agent's instructions. A cheap randomized check against the invariants found it in seconds. Where tests mattered most, every invariant (sum 100, `max_step`, last step equals target) is checked in code, not only in a few example tests.
 
 ## Libraries used
 
-**Third-party:** two packages, both pinned with minimum versions in `pyproject.toml`.
+**Third-party:** three packages, each with a minimum version in `pyproject.toml`. Only PyYAML is needed at runtime.
 
 | Library | Used for | Where |
 |---|---|---|
 | **PyYAML** (`yaml`, runtime) | parsing `shiftctl.yaml` and `desired/*.yaml`, with a `SafeLoader` subclass that rejects duplicate keys | `config.py` |
 | **pytest** (development only) | test runner, fixtures (`tmp_path`, `monkeypatch`, `capsys`), parametrized tests | `tests/` |
+| **ruff** (development only) | linter, run locally and in CI; configured in `pyproject.toml` | `.github/workflows/ci.yml` |
 
-**Build and install tooling:** `setuptools` (the build backend in `pyproject.toml`), `pip` (installs into the venv) and `venv` (the project-local `.venv`).
+**Build, install and CI tooling:** `setuptools` (the build backend in `pyproject.toml`), `pip` (installs into the venv), `venv` (the project-local `.venv`), and the GitHub Actions `actions/checkout@v4` and `actions/setup-python@v5`.
 
 **Python standard library:** everything else. HTTP uses `urllib`, not `requests`, to keep the runtime install to one dependency.
 
