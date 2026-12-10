@@ -69,6 +69,10 @@ class StopRequested(Exception):
     """A shutdown signal arrived while waiting."""
 
 
+class WriteOutcomeUnknown(StopRequested):
+    """Stopped after an unclear PUT, before confirming whether it landed."""
+
+
 class _AmbiguousWrite(Exception):
     """A PUT got a 5xx or timeout, so it may or may not have landed."""
 
@@ -224,7 +228,10 @@ class TrafficClient:
             except _AmbiguousWrite as exc:
                 reason = exc.reason
             # Re-read to learn whether the write landed
-            current = self.get_record(hostname)
+            try:
+                current = self.get_record(hostname)
+            except StopRequested as exc:
+                raise WriteOutcomeUnknown(f"stopped before confirming {change_id}") from exc
             if current.updated_by == change_id and _same_weights(current.weights, weights):
                 return current
             if current.etag != etag:

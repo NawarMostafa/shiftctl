@@ -6,7 +6,15 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from enum import StrEnum
 
-from shiftctl.client import ApiError, ConflictError, NotFoundError, Record, StopRequested, TrafficClient
+from shiftctl.client import (
+    ApiError,
+    ConflictError,
+    NotFoundError,
+    Record,
+    StopRequested,
+    TrafficClient,
+    WriteOutcomeUnknown,
+)
 from shiftctl.config import HealthConfig
 from shiftctl.exit_codes import ExitCode
 from shiftctl.health import evaluate_health
@@ -161,8 +169,12 @@ class Applier:
                     by = exc.current.updated_by if exc.current else "unknown"
                     self._log.log("write_conflict", level="warning", updated_by=by)
                     return self._result(host, Outcome.CONFLICT, weights, f"412 at step {n}: changed by {by}; not overwritten")
+                except WriteOutcomeUnknown:
+                    detail = f"stopped before confirming step {n}: it may have landed, check the record"
+                    self._log.log("write_unconfirmed", level="error", detail=detail)
+                    return self._result(host, Outcome.INTERRUPTED, current, detail)
                 except StopRequested:
-                    return self._result(host, Outcome.INTERRUPTED, current, f"stopped while writing step {n}")
+                    return self._result(host, Outcome.INTERRUPTED, current, f"stopped before step {n} was sent")
                 except ApiError as exc:
                     self._log.log("write_failed", level="error", error=str(exc))
                     return self._rollback(host, current, etag, f"write of step {n} failed: {exc}")
